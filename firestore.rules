@@ -1,0 +1,110 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthed() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isAuthed() && request.auth.uid == userId;
+    }
+
+    function commitPath(commitId) {
+      return /databases/$(database)/documents/commits/$(commitId);
+    }
+
+    function commitData(commitId) {
+      return get(commitPath(commitId)).data;
+    }
+
+    function isCommitMember(commitId) {
+      return isAuthed() &&
+        exists(/databases/$(database)/documents/commits/$(commitId)/members/$(request.auth.uid));
+    }
+
+    function isCommitOwner(commitId) {
+      return isAuthed() && commitData(commitId).ownerId == request.auth.uid;
+    }
+
+    function isPublicJoinUpdate(commitId) {
+      return isAuthed() &&
+        resource.data.isPublic == true &&
+        !resource.data.memberIds.hasAny([request.auth.uid]) &&
+        resource.data.memberCount < 6 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'memberCount']) &&
+        request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1 &&
+        request.resource.data.memberIds.hasAll(resource.data.memberIds) &&
+        request.resource.data.memberIds.hasAny([request.auth.uid]) &&
+        request.resource.data.memberCount == resource.data.memberCount + 1 &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.title == resource.data.title &&
+        request.resource.data.isPublic == resource.data.isPublic &&
+        request.resource.data.mode == resource.data.mode &&
+        request.resource.data.endDate == resource.data.endDate &&
+        request.resource.data.startDate == resource.data.startDate &&
+        request.resource.data.inviteToken == resource.data.inviteToken;
+    }
+
+    match /users/{userId} {
+      allow read: if isAuthed();
+      allow update, delete: if isSelf(userId);
+      allow create: if isSelf(userId);
+    }
+
+    match /joinLinks/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAuthed() &&
+        request.resource.data.keys().hasAll(['commitId', 'title', 'mode', 'endDate', 'memberCount', 'maxMembers', 'createdAt']) &&
+        commitData(request.resource.data.commitId).ownerId == request.auth.uid &&
+        commitData(request.resource.data.commitId).isPublic == false &&
+        commitData(request.resource.data.commitId).inviteToken == token;
+      allow update, delete: if false;
+    }
+
+    match /commits/{commitId} {
+      allow read: if resource.data.isPublic == true || isCommitMember(commitId);
+      allow create: if isAuthed() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if (isCommitOwner(commitId) && request.resource.data.inviteToken == resource.data.inviteToken) ||
+        isPublicJoinUpdate(commitId);
+      allow delete: if isCommitOwner(commitId);
+    }
+
+    match /commits/{commitId}/members/{memberId} {
+      allow read: if isCommitMember(commitId) ||
+        get(commitPath(commitId)).data.isPublic == true;
+
+      allow create: if isAuthed() &&
+        request.auth.uid == memberId &&
+        !exists(/databases/$(database)/documents/commits/$(commitId)/members/$(memberId)) &&
+        (
+          (
+            commitData(commitId).isPublic == true &&
+            !commitData(commitId).memberIds.hasAny([request.auth.uid]) &&
+            commitData(commitId).memberCount < 6
+          ) ||
+          (
+            commitData(commitId).ownerId == request.auth.uid &&
+            request.auth.uid == memberId
+          )
+        );
+
+      allow update, delete: if isCommitOwner(commitId) || isSelf(memberId);
+    }
+
+    match /commits/{commitId}/dailyChecks/{checkId} {
+      allow read: if isCommitMember(commitId);
+      allow create, update: if isCommitMember(commitId) &&
+        request.resource.data.userId == request.auth.uid &&
+        checkId == request.resource.data.dateKey + '_' + request.auth.uid;
+    }
+
+    match /commits/{commitId}/dailyLogs/{logId} {
+      allow read: if isCommitMember(commitId);
+      allow create: if isCommitMember(commitId) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'dateKey', 'text', 'createdAt']);
+      allow update, delete: if false;
+    }
+  }
+}

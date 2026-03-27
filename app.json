@@ -43,6 +43,15 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "firebaseApiKey": "AIzaSyC79k3BsGckckqoX6EUY-4SbRs1oZavb5Q",
+      "firebaseAuthDomain": "commit-app-dev.firebaseapp.com",
+      "firebaseProjectId": "commit-app-dev",
+      "firebaseStorageBucket": "commit-app-dev.firebasestorage.app",
+      "firebaseMessagingSenderId": "190025425736",
+      "firebaseAppId": "1:190025425736:web:799cd6be9bbf95ec86497d",
+      "firebaseMeasurementId": "G-X1HXYJQR9M"
     }
   }
 }

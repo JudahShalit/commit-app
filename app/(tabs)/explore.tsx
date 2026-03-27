@@ -1,112 +1,151 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+import { CommitColors, CommitSpacing } from '@/constants/commit-theme';
+import { daysRemaining } from '@/lib/dates';
+import { useAuth } from '@/lib/auth';
+import { CommitListItem, joinPublicCommit, subscribeToPublicCommits } from '@/lib/firestore/commits';
 
-export default function TabTwoScreen() {
+export default function DiscoverScreen() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const [commits, setCommits] = useState<CommitListItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeToPublicCommits(
+      (rows) => {
+        setCommits(rows);
+        setError(null);
+      },
+      (err) => setError(err.message)
+    );
+    return unsub;
+  }, []);
+
+  async function onJoin(commit: CommitListItem) {
+    if (!user) {
+      router.push('/(auth)/login');
+      return;
+    }
+    if (commit.memberIds.includes(user.uid) || commit.memberCount >= 6) return;
+    try {
+      setJoiningId(commit.id);
+      await joinPublicCommit(commit.id, user.uid);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not join');
+    } finally {
+      setJoiningId(null);
+    }
+  }
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
-        <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
-        </ThemedText>
-        <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
-        </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
-            </ThemedText>
-          ),
+    <SafeAreaView style={styles.root} edges={['top']}>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <Text style={styles.kicker}>DISCOVER</Text>
+        <Text style={styles.headline}>Find the heat.</Text>
+        <Text style={styles.sub}>Public groups — jump in, get seen, don&apos;t flake.</Text>
+
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        {commits.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyText}>Nothing public yet. Check back — or start your own.</Text>
+          </View>
+        ) : null}
+
+        {commits.map((commit) => {
+          const isMember = user ? commit.memberIds.includes(user.uid) : false;
+          const full = commit.memberCount >= 6;
+          const canJoin = user && !isMember && !full;
+          const left = daysRemaining(commit.endDate);
+
+          return (
+            <View key={commit.id} style={styles.card}>
+              <Pressable onPress={() => router.push(`/commit/${commit.id}`)}>
+                <Text style={styles.title} numberOfLines={2}>
+                  {commit.title}
+                </Text>
+                <View style={styles.row}>
+                  <View
+                    style={[
+                      styles.badge,
+                      commit.mode === 'savage' ? styles.badgeSavage : styles.badgeStd,
+                    ]}>
+                    <Text style={styles.badgeText}>{commit.mode === 'savage' ? 'Savage' : 'Standard'}</Text>
+                  </View>
+                  <Text style={styles.meta}>
+                    {commit.memberCount}/6 · {left}d left
+                  </Text>
+                </View>
+              </Pressable>
+              <View style={styles.actions}>
+                {canJoin ? (
+                  <Pressable
+                    disabled={joiningId === commit.id}
+                    onPress={() => onJoin(commit)}
+                    style={styles.join}>
+                    <Text style={styles.joinText}>{joiningId === commit.id ? 'Joining…' : 'Join'}</Text>
+                  </Pressable>
+                ) : null}
+                {user && isMember ? <Text style={styles.tag}>In this group</Text> : null}
+                {full ? <Text style={styles.tag}>Full</Text> : null}
+                {!user ? <Text style={styles.hint}>Sign in to join</Text> : null}
+              </View>
+            </View>
+          );
         })}
-      </Collapsible>
-    </ParallaxScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
+  root: { flex: 1, backgroundColor: CommitColors.background },
+  scroll: { paddingHorizontal: CommitSpacing.screenPadding, paddingBottom: 32, gap: 14 },
+  kicker: {
+    color: CommitColors.accent,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 3,
+    marginBottom: 6,
   },
-  titleContainer: {
-    flexDirection: 'row',
-    gap: 8,
+  headline: { color: CommitColors.text, fontSize: 26, fontWeight: '800' },
+  sub: { color: CommitColors.textMuted, marginTop: 6, fontSize: 15, lineHeight: 22, marginBottom: 8 },
+  card: {
+    backgroundColor: CommitColors.backgroundElevated,
+    borderRadius: CommitSpacing.cardRadius,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: CommitColors.border,
+    gap: 12,
   },
+  title: { color: CommitColors.text, fontSize: 17, fontWeight: '800' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  badgeStd: { backgroundColor: 'rgba(124, 158, 255, 0.2)' },
+  badgeSavage: { backgroundColor: 'rgba(230, 57, 70, 0.25)' },
+  badgeText: { color: CommitColors.text, fontSize: 12, fontWeight: '800' },
+  meta: { color: CommitColors.textMuted, fontSize: 13, fontWeight: '600' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  join: {
+    backgroundColor: CommitColors.accent,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  joinText: { color: CommitColors.text, fontWeight: '800', fontSize: 14 },
+  tag: { color: CommitColors.textDim, fontSize: 13, fontWeight: '600' },
+  hint: { color: CommitColors.textDim, fontSize: 13 },
+  empty: {
+    padding: 18,
+    borderRadius: CommitSpacing.cardRadius,
+    borderWidth: 1,
+    borderColor: CommitColors.border,
+  },
+  emptyText: { color: CommitColors.textMuted, fontSize: 15, lineHeight: 22 },
+  error: { color: CommitColors.accent, fontSize: 14 },
 });
