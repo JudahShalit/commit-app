@@ -1,8 +1,8 @@
-/** Premium “Commit” dark UI — intense, social, not generic wellness. */
+/** Premium “Commit” dark UI — deep base, lifted surfaces, accent pop. */
 export const CommitColors = {
-  background: '#1A1A2E',
-  backgroundElevated: '#252542',
-  surface: '#2D2D44',
+  background: '#0E0E16',
+  backgroundElevated: '#161625',
+  surface: '#1F1F30',
   border: 'rgba(255,255,255,0.12)',
   text: '#FFFFFF',
   textMuted: 'rgba(255,255,255,0.65)',
